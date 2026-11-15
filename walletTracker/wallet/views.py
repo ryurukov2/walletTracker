@@ -1,59 +1,111 @@
-import threading
+import re
 
+from django.contrib import messages
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 from django.views.generic import ListView
-from django.conf import settings
-from django.shortcuts import render, redirect
-from dotenv import load_dotenv
-from .models import Transaction
-from .utils.logic import wallet_calaulations_thread_worker, data_refresh_thread_worker
-from .utils.database_connections import wallet_data_available_in_db
-load_dotenv()
 
+from django.db.models import Q
+
+from .models import Transaction, Wallet
+from .services import jobs
+
+ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+EXAMPLE_WALLETS = [
+    ("vitalik.eth", "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"),
+]
+
+
+# Hide transactions that only move airdropped spam tokens (often phishing links in disguise).
+NOT_SPAM = ~Q(sent_token__is_suspicious=True) & ~Q(received_token__is_suspicious=True)
+
+
+def normalize_address(raw: str) -> str | None:
+    raw = (raw or "").strip()
+    return raw.lower() if ADDRESS_RE.match(raw) else None
+
+
+def _wallet_or_404(address: str) -> Wallet:
+    normalized = normalize_address(address)
+    if not normalized:
+        raise Http404("Invalid address")
+    return get_object_or_404(Wallet, address=normalized)
 
 
 def index(request):
-    'Homepage view'
-    return render(request, 'index.html')
-
-def wallet_search(request):
-    'Wallet search view'
-    if request.method == 'POST':
-        # print(request.__dict__)
-        address_queried = request.POST.get('address')
-        # check if data available in DB ( and if recent)
-        # if yes - redirect to GET/{wallet}
-        # if no - full API+data processing flow, then redirect to GET/{wallet}
-
-        # return render(request, 'wallet/wallet_results.html')
-        return redirect(f'/wallet/search/?address={address_queried}')
-    elif request.method == 'GET':
-        # check if data available in DB (and if recent)
-        # if yes = render it
-        # if not = redirect to the search page
-        address_queried = request.GET.get('address')
-        if not address_queried:
-            return render(request, 'wallet/wallet_search.html')
-
-        data_from_db = wallet_data_available_in_db(address_queried)
-        if not data_from_db:
-            wallet_data = {"data_status": 'pending'}
-            thread = threading.Thread(
-                target=wallet_calaulations_thread_worker, args=(address_queried,))
-            thread.daemon = True
-            thread.start()
-        else:
-            wallet_data = {"data_status": "ready", "wallet_info": data_from_db}
-            thread = threading.Thread(target=data_refresh_thread_worker, args=(data_from_db['wallet_obj'],))
-            thread.daemon = True
-            thread.start()
-        return render(request, 'wallet/wallet_search.html', context={'address': address_queried, 'wallet_data': wallet_data})
+    return render(request, "wallet/index.html", {"examples": EXAMPLE_WALLETS})
 
 
+def search(request):
+    raw = request.POST.get("address") or request.GET.get("address", "")
+    address = normalize_address(raw)
+    if not address:
+        messages.error(request, "That doesn't look like an Ethereum address (0x followed by 40 hex characters).")
+        return redirect("index")
+    return redirect("wallet-detail", address=address)
 
-class TransactionsListView(ListView):
-    model = Transaction
-    paginate_by = 20
+
+def wallet_detail(request, address):
+    normalized = normalize_address(address)
+    if not normalized:
+        raise Http404("Invalid address")
+    if normalized != address:
+        return redirect("wallet-detail", address=normalized)
+
+    wallet, _ = Wallet.objects.get_or_create(address=normalized)
+    if wallet.status != Wallet.Status.ERROR and jobs.needs_refresh(wallet):
+        jobs.start_refresh(wallet)
+
+    context = {"wallet": wallet, "is_refreshing": jobs.is_refreshing(wallet.address)}
+    if wallet.status == Wallet.Status.READY:
+        context.update(
+            holdings=wallet.holdings.select_related("token"),
+            recent_transactions=wallet.transactions.filter(NOT_SPAM)
+            .exclude(kind=Transaction.Kind.OTHER)
+            .select_related("sent_token", "received_token", "trade")[:15],
+        )
+    return render(request, "wallet/detail.html", context)
+
+
+def wallet_status(request, address):
+    wallet = _wallet_or_404(address)
+    return JsonResponse(
+        {
+            "status": wallet.status,
+            "refreshing": jobs.is_refreshing(wallet.address),
+            "last_refreshed": wallet.last_refreshed.isoformat() if wallet.last_refreshed else None,
+            "error": wallet.error_message,
+        }
+    )
+
+
+@require_POST
+def wallet_refresh(request, address):
+    wallet = _wallet_or_404(address)
+    if wallet.status == Wallet.Status.ERROR:
+        wallet.status, wallet.error_message = Wallet.Status.PENDING, ""
+        wallet.save(update_fields=["status", "error_message"])
+    jobs.start_refresh(wallet)
+    return redirect("wallet-detail", address=wallet.address)
+
+
+class TransactionListView(ListView):
+    template_name = "wallet/transactions.html"
+    context_object_name = "transactions"
+    paginate_by = 25
 
     def get_queryset(self):
-        wallet_address = self.kwargs['wallet_address']
-        return Transaction.objects.filter(related_wallet=wallet_address)
+        self.wallet = _wallet_or_404(self.kwargs["address"])
+        qs = self.wallet.transactions.filter(NOT_SPAM).select_related("sent_token", "received_token", "trade")
+        self.kind = self.request.GET.get("kind", "")
+        if self.kind in Transaction.Kind.values:
+            qs = qs.filter(kind=self.kind)
+        else:
+            self.kind = ""
+        return qs
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            wallet=self.wallet, kind=self.kind, kinds=Transaction.Kind.choices, **kwargs
+        )
