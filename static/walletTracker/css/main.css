@@ -191,7 +191,7 @@ button:hover { background: var(--accent-hover); }
 .token--large img, .token--large .token-fallback { width: 44px; height: 44px; }
 .chip { padding: 4px 12px; border-radius: 99px; background: var(--surface-2); color: var(--muted); text-decoration: none; font-size: 0.85rem; }
 .chip:hover { color: var(--text); background: var(--border); }
-.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .summary-grid > div { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
 .summary-grid strong { font-size: 1.1rem; }
 .token-summary .small { margin: 12px 0 0; }

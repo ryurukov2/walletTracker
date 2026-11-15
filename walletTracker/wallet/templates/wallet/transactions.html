@@ -22,12 +22,14 @@
   <div class="summary-grid">
     <div><span class="stat-label">Balance</span><strong>{{ holding.balance|amount }}</strong><small class="muted">{{ holding.value_usd|usd }}</small></div>
     <div><span class="stat-label">Price</span><strong>{{ token.price_usd|price }}</strong></div>
+    {% if holding.has_trades %}
     <div><span class="stat-label">Bought</span><strong>{{ holding.bought_amount|amount }}</strong><small class="muted">for {{ holding.spent_usd|usd }}</small></div>
     <div><span class="stat-label">Sold</span><strong>{{ holding.sold_amount|amount }}</strong><small class="muted">for {{ holding.received_usd|usd }}</small></div>
     <div><span class="stat-label">Avg. buy price</span><strong>{{ holding.avg_buy_price_usd|price }}</strong></div>
     <div><span class="stat-label">Realized P/L</span><strong class="{{ holding.realized_pnl_usd|pnl_class }}">{{ holding.realized_pnl_usd|usd:True }}</strong></div>
     <div><span class="stat-label">Unrealized P/L</span><strong class="{{ holding.unrealized_pnl_usd|pnl_class }}">{{ holding.unrealized_pnl_usd|usd:True }}</strong></div>
     <div><span class="stat-label">Total P/L</span><strong class="{{ holding.total_pnl_usd|pnl_class }}">{{ holding.total_pnl_usd|usd:True }}</strong></div>
+    {% endif %}
   </div>
   {% if not holding.has_trades %}<p class="muted small">No priced trades found for this token, only transfers.</p>{% endif %}
   {% endif %}

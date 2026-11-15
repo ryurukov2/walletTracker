@@ -144,5 +144,5 @@
     lastRefreshed: "{{ wallet.last_refreshed.isoformat|default:''|escapejs }}",
   };
 </script>
-<script src="{% static 'walletTracker/js/wallet.js' %}" defer></script>
+<script src="{% asset 'walletTracker/js/wallet.js' %}" defer></script>
 {% endblock %}

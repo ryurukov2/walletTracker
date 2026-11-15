@@ -70,3 +70,18 @@ def pnl_class(value):
 def short_address(value, size=6):
     value = str(value)
     return f"{value[:size]}…{value[-4:]}" if len(value) > size + 4 else value
+
+
+@register.simple_tag
+def asset(path):
+    """Static URL with a modification-time version, so browsers never use a stale copy."""
+    from django.contrib.staticfiles import finders
+    from django.templatetags.static import static
+
+    url = static(path)
+    found = finders.find(path)
+    if found:
+        import os
+
+        url += f"?v={int(os.path.getmtime(found))}"
+    return url

@@ -1,11 +1,11 @@
-{% load static %}<!DOCTYPE html>
+{% load static wallet_format %}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Wallet Tracker{% endblock %}</title>
   <link rel="icon" type="image/png" href="{% static 'walletTracker/images/favicon.png' %}">
-  <link rel="stylesheet" href="{% static 'walletTracker/css/main.css' %}">
+  <link rel="stylesheet" href="{% asset 'walletTracker/css/main.css' %}">
 </head>
 <body>
   <header class="topbar">
