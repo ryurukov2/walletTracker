@@ -138,3 +138,7 @@ GitHub.sublime-settings
 !.vscode/launch.json 
 !.vscode/extensions.json 
 .history
+# Local artifacts
+staticfiles/
+db.sqlite3*
+!.env.example
