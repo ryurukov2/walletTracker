@@ -9,13 +9,38 @@
   </div>
 </section>
 
+{% if token %}
+<section class="card token-summary">
+  <div class="card-head">
+    <div class="token token--large">
+      {% if token.image_url %}<img src="{{ token.image_url }}" alt="">{% elif token.is_native %}<span class="token-fallback">Ξ</span>{% else %}<span class="token-fallback">{{ token.symbol|first|upper }}</span>{% endif %}
+      <div><h2>{{ token.symbol }}</h2><small class="muted">{{ token.name }}</small></div>
+    </div>
+    <a href="?{% if kind %}kind={{ kind }}{% endif %}" class="chip" title="Clear token filter">{{ token.symbol }} ✕</a>
+  </div>
+  {% if holding %}
+  <div class="summary-grid">
+    <div><span class="stat-label">Balance</span><strong>{{ holding.balance|amount }}</strong><small class="muted">{{ holding.value_usd|usd }}</small></div>
+    <div><span class="stat-label">Price</span><strong>{{ token.price_usd|price }}</strong></div>
+    <div><span class="stat-label">Bought</span><strong>{{ holding.bought_amount|amount }}</strong><small class="muted">for {{ holding.spent_usd|usd }}</small></div>
+    <div><span class="stat-label">Sold</span><strong>{{ holding.sold_amount|amount }}</strong><small class="muted">for {{ holding.received_usd|usd }}</small></div>
+    <div><span class="stat-label">Avg. buy price</span><strong>{{ holding.avg_buy_price_usd|price }}</strong></div>
+    <div><span class="stat-label">Realized P/L</span><strong class="{{ holding.realized_pnl_usd|pnl_class }}">{{ holding.realized_pnl_usd|usd:True }}</strong></div>
+    <div><span class="stat-label">Unrealized P/L</span><strong class="{{ holding.unrealized_pnl_usd|pnl_class }}">{{ holding.unrealized_pnl_usd|usd:True }}</strong></div>
+    <div><span class="stat-label">Total P/L</span><strong class="{{ holding.total_pnl_usd|pnl_class }}">{{ holding.total_pnl_usd|usd:True }}</strong></div>
+  </div>
+  {% if not holding.has_trades %}<p class="muted small">No priced trades found for this token, only transfers.</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="card">
   <div class="card-head">
-    <h2>Transactions <span class="count">{{ paginator.count }}</span></h2>
+    <h2>{% if token %}{{ token.symbol }} transactions{% else %}Transactions{% endif %} <span class="count">{{ paginator.count }}</span></h2>
     <nav class="tabs">
-      <a href="?" class="{% if not kind %}active{% endif %}">All</a>
+      <a href="?{{ token_query }}" class="{% if not kind %}active{% endif %}">All</a>
       {% for value, label in kinds %}
-        <a href="?kind={{ value }}" class="{% if kind == value %}active{% endif %}">{{ label }}</a>
+        <a href="?kind={{ value }}{% if token_query %}&amp;{{ token_query }}{% endif %}" class="{% if kind == value %}active{% endif %}">{{ label }}</a>
       {% endfor %}
     </nav>
   </div>
@@ -31,13 +56,13 @@
   {% if is_paginated %}
   <nav class="pagination">
     {% if page_obj.has_previous %}
-      <a href="?page=1{% if kind %}&kind={{ kind }}{% endif %}">« First</a>
-      <a href="?page={{ page_obj.previous_page_number }}{% if kind %}&kind={{ kind }}{% endif %}">‹ Prev</a>
+      <a href="?page=1{% if filter_query %}&amp;{{ filter_query }}{% endif %}">« First</a>
+      <a href="?page={{ page_obj.previous_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">‹ Prev</a>
     {% endif %}
     <span class="muted">Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>
     {% if page_obj.has_next %}
-      <a href="?page={{ page_obj.next_page_number }}{% if kind %}&kind={{ kind }}{% endif %}">Next ›</a>
-      <a href="?page={{ paginator.num_pages }}{% if kind %}&kind={{ kind }}{% endif %}">Last »</a>
+      <a href="?page={{ page_obj.next_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Next ›</a>
+      <a href="?page={{ paginator.num_pages }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Last »</a>
     {% endif %}
   </nav>
   {% endif %}

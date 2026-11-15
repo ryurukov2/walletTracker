@@ -85,6 +85,12 @@
       if (saved !== null) hideSmall.checked = saved === "1";
     } catch {}
     hideSmall.addEventListener("change", applySmallFilter);
+
+    // Clicking anywhere on a row opens that token's transactions.
+    tbody.addEventListener("click", (event) => {
+      const row = event.target.closest("tr[data-href]");
+      if (row && !event.target.closest("a")) window.location.href = row.dataset.href;
+    });
     applySmallFilter();
   }
 

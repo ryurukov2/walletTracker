@@ -51,6 +51,13 @@ class WalletViewTests(TestCase):
         resp = self.client.get(reverse("wallet-transactions", args=[ADDRESS]) + "?kind=receive")
         self.assertContains(resp, "0xabc")
 
+        resp = self.client.get(reverse("wallet-transactions", args=[ADDRESS]) + "?token=eth&kind=receive")
+        self.assertContains(resp, "ETH transactions")
+        self.assertContains(resp, "0xabc")
+        self.assertEqual(resp.context["paginator"].count, 1)
+        resp = self.client.get(reverse("wallet-transactions", args=[ADDRESS]) + "?token=" + spam.contract)
+        self.assertEqual(resp.context["paginator"].count, 0)
+
     def test_status_endpoint(self, start_refresh):
         Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR, error_message="boom")
         data = self.client.get(reverse("wallet-status", args=[ADDRESS])).json()

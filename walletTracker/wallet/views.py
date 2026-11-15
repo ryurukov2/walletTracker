@@ -1,14 +1,14 @@
 import re
 
 from django.contrib import messages
-from django.http import Http404, JsonResponse
+from django.http import Http404, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
 from django.db.models import Q
 
-from .models import Transaction, Wallet
+from .models import Token, Transaction, Wallet
 from .services import jobs
 
 ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
@@ -103,9 +103,30 @@ class TransactionListView(ListView):
             qs = qs.filter(kind=self.kind)
         else:
             self.kind = ""
+
+        self.token = self.holding = None
+        contract = self.request.GET.get("token", "").lower()
+        if contract:
+            self.token = get_object_or_404(Token, contract=contract)
+            self.holding = self.wallet.holdings.filter(token=self.token).first()
+            qs = qs.filter(Q(sent_token=self.token) | Q(received_token=self.token))
         return qs
 
     def get_context_data(self, **kwargs):
+        # Query string for the other active filter, so tabs/pagination keep it.
+        params = QueryDict(mutable=True)
+        if self.token:
+            params["token"] = self.token.contract
+        token_query = params.urlencode()
+        if self.kind:
+            params["kind"] = self.kind
         return super().get_context_data(
-            wallet=self.wallet, kind=self.kind, kinds=Transaction.Kind.choices, **kwargs
+            wallet=self.wallet,
+            kind=self.kind,
+            kinds=Transaction.Kind.choices,
+            token=self.token,
+            holding=self.holding,
+            token_query=token_query,
+            filter_query=params.urlencode(),
+            **kwargs,
         )

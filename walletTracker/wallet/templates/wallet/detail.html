@@ -88,12 +88,12 @@
         </thead>
         <tbody>
         {% for h in holdings %}
-          <tr data-value="{{ h.value_usd }}">
+          <tr data-value="{{ h.value_usd }}" class="clickable" data-href="{% url 'wallet-transactions' wallet.address %}?token={{ h.token.contract }}" title="Show {{ h.token.symbol }} transactions">
             <td data-v="{{ h.token.symbol|lower }}">
               <div class="token">
                 {% if h.token.image_url %}<img src="{{ h.token.image_url }}" alt="" loading="lazy">{% elif h.token.is_native %}<span class="token-fallback">Ξ</span>{% else %}<span class="token-fallback">{{ h.token.symbol|first|upper }}</span>{% endif %}
                 <div>
-                  <strong>{{ h.token.symbol }}</strong>
+                  <a href="{% url 'wallet-transactions' wallet.address %}?token={{ h.token.contract }}"><strong>{{ h.token.symbol }}</strong></a>
                   <small class="muted">{{ h.token.name|truncatechars:28 }}</small>
                 </div>
               </div>
