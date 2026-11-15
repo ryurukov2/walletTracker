@@ -1,0 +1,75 @@
+from decimal import Decimal
+from unittest import mock
+
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from ..models import Holding, Token, Transaction, Wallet
+from ..templatetags.wallet_format import amount, price, usd
+
+ADDRESS = "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
+
+
+@mock.patch("walletTracker.wallet.views.jobs.start_refresh")
+class WalletViewTests(TestCase):
+    def test_search_redirects_to_normalized_address(self, start_refresh):
+        resp = self.client.post(reverse("search"), {"address": "  " + ADDRESS.upper().replace("0X", "0x")})
+        self.assertRedirects(resp, reverse("wallet-detail", args=[ADDRESS]), fetch_redirect_response=False)
+
+    def test_search_rejects_invalid_address(self, start_refresh):
+        resp = self.client.post(reverse("search"), {"address": "not-an-address"}, follow=True)
+        self.assertContains(resp, "doesn&#x27;t look like an Ethereum address")
+        self.assertFalse(Wallet.objects.exists())
+
+    def test_new_wallet_starts_background_job(self, start_refresh):
+        resp = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
+        self.assertContains(resp, "Crunching the numbers")
+        start_refresh.assert_called_once()
+
+    def test_ready_wallet_renders_holdings_without_refresh(self, start_refresh):
+        wallet = Wallet.objects.create(
+            address=ADDRESS, status=Wallet.Status.READY, last_refreshed=timezone.now(),
+            balance_usd=Decimal("1234.5"), realized_pnl_usd=Decimal(100),
+        )
+        token = Token.objects.create(contract="eth", name="Ethereum", symbol="ETH", decimals=18, price_usd=3000)
+        Holding.objects.create(wallet=wallet, token=token, balance=Decimal("0.4115"), value_usd=Decimal("1234.5"))
+        Transaction.objects.create(wallet=wallet, hash="0xabc", block=1, timestamp=timezone.now(),
+                                   kind="receive", received_token=token, received_amount=1)
+
+        spam = Token.objects.create(contract="0x" + "9" * 40, name="Visit scam.io", symbol="SCAM",
+                                    decimals=0, is_suspicious=True)
+        Transaction.objects.create(wallet=wallet, hash="0xspam", block=2, timestamp=timezone.now(),
+                                   kind="receive", received_token=spam, received_amount=1)
+
+        resp = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
+        self.assertContains(resp, "$1,234.50")
+        self.assertNotContains(resp, "SCAM")
+        self.assertContains(resp, "ETH")
+        start_refresh.assert_not_called()
+
+        resp = self.client.get(reverse("wallet-transactions", args=[ADDRESS]) + "?kind=receive")
+        self.assertContains(resp, "0xabc")
+
+    def test_status_endpoint(self, start_refresh):
+        Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR, error_message="boom")
+        data = self.client.get(reverse("wallet-status", args=[ADDRESS])).json()
+        self.assertEqual((data["status"], data["error"]), ("error", "boom"))
+
+    def test_retry_resets_error_state(self, start_refresh):
+        Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR, error_message="boom")
+        self.client.post(reverse("wallet-refresh", args=[ADDRESS]))
+        self.assertEqual(Wallet.objects.get().status, Wallet.Status.PENDING)
+        start_refresh.assert_called_once()
+
+
+class FormattingTests(TestCase):
+    def test_filters(self):
+        self.assertEqual(usd(Decimal("-1234.567")), "-$1,234.57")
+        self.assertEqual(usd(Decimal("5"), True), "+$5.00")
+        self.assertEqual(usd(None), "—")
+        self.assertEqual(price(Decimal("0.25")), "$0.2500")
+        self.assertEqual(amount(Decimal("7387158.168")), "7.39M")
+        self.assertEqual(amount(Decimal("1.50000")), "1.5")
+        self.assertEqual(amount(Decimal("0.000123456")), "0.0001235")
+        self.assertEqual(price(Decimal("0.00001404")), "$0.00001404")
