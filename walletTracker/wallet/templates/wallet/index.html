@@ -1,0 +1,35 @@
+{% extends "wallet/base.html" %}
+{% block header_search %}{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Track any Ethereum wallet's<br><span class="accent">profit &amp; loss</span></h1>
+  <p class="muted">Paste an address to see its token holdings, trade history and cost-basis P/L, all computed from on-chain data.</p>
+  <form class="search search--hero" method="post" action="{% url 'search' %}">
+    {% csrf_token %}
+    <input type="text" name="address" placeholder="0x…" aria-label="Wallet address" required autofocus spellcheck="false" autocomplete="off">
+    <button type="submit">Track wallet</button>
+  </form>
+  {% if examples %}
+  <p class="examples muted">Try:
+    {% for label, address in examples %}
+      <a href="{% url 'wallet-detail' address %}">{{ label }}</a>
+    {% endfor %}
+  </p>
+  {% endif %}
+</section>
+
+<section class="features">
+  <div class="card feature">
+    <h3>Holdings</h3>
+    <p class="muted">Current balances and USD value for every token, with spam airdrops filtered out.</p>
+  </div>
+  <div class="card feature">
+    <h3>Trade detection</h3>
+    <p class="muted">Swaps against ETH, WETH, USDC, USDT and DAI are priced at the historical rate at the time of the trade.</p>
+  </div>
+  <div class="card feature">
+    <h3>Realized &amp; unrealized P/L</h3>
+    <p class="muted">Average-cost accounting per token, rolled up into wallet-level statistics.</p>
+  </div>
+</section>
+{% endblock %}

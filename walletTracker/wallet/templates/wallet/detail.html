@@ -1,0 +1,148 @@
+{% extends "wallet/base.html" %}
+{% load static wallet_format humanize %}
+{% block title %}{{ wallet.address|short_address }} · Wallet Tracker{% endblock %}
+{% block content %}
+<section class="wallet-head">
+  <div>
+    <p class="eyebrow">Ethereum wallet</p>
+    <h1 class="mono address">{{ wallet.address }}
+      <button type="button" class="icon-btn" data-copy="{{ wallet.address }}" title="Copy address">⧉</button>
+      <a class="icon-btn" href="https://etherscan.io/address/{{ wallet.address }}" target="_blank" rel="noopener" title="View on Etherscan">↗</a>
+    </h1>
+  </div>
+  <div class="refresh-state" id="refresh-state" {% if is_refreshing %}data-active{% endif %}>
+    {% if wallet.last_refreshed %}<span class="muted">Updated {{ wallet.last_refreshed|naturaltime }}</span>{% endif %}
+    {% if wallet.status == "ready" %}<span class="refreshing"><span class="spinner"></span> Refreshing…</span>{% endif %}
+    <button type="button" class="reload-btn" id="reload-btn" hidden>New data available, reload</button>
+  </div>
+</section>
+
+{% if wallet.status == "pending" %}
+  <section class="card empty-state">
+    <div class="spinner spinner--large"></div>
+    <h2>Crunching the numbers…</h2>
+    <p class="muted">Fetching the full transaction history, current prices and historical ETH rates. This usually takes a few seconds; the page will update automatically.</p>
+  </section>
+
+{% elif wallet.status == "error" %}
+  <section class="card empty-state">
+    <h2>Couldn't analyse this wallet</h2>
+    <p class="muted">{{ wallet.error_message|default:"An unexpected error occurred." }}</p>
+    <form method="post" action="{% url 'wallet-refresh' wallet.address %}">{% csrf_token %}<button type="submit">Try again</button></form>
+  </section>
+
+{% else %}
+  {% if wallet.truncated_history %}
+    <div class="alert alert--warning">This wallet has a very long history. Only roughly the first 10,000 transactions of each type were analysed, so figures may be incomplete.</div>
+  {% endif %}
+
+  <section class="stats">
+    <div class="card stat">
+      <span class="stat-label">Portfolio value</span>
+      <span class="stat-value">{{ wallet.balance_usd|usd }}</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Total P/L</span>
+      <span class="stat-value {{ wallet.total_pnl_usd|pnl_class }}">{{ wallet.total_pnl_usd|usd:True }}</span>
+      {% if wallet.total_pnl_percent is not None %}<span class="stat-sub {{ wallet.total_pnl_usd|pnl_class }}">{{ wallet.total_pnl_percent|floatformat:1 }}% on capital traded</span>{% endif %}
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Realized P/L</span>
+      <span class="stat-value {{ wallet.realized_pnl_usd|pnl_class }}">{{ wallet.realized_pnl_usd|usd:True }}</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Unrealized P/L</span>
+      <span class="stat-value {{ wallet.unrealized_pnl_usd|pnl_class }}">{{ wallet.unrealized_pnl_usd|usd:True }}</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Spent on buys</span>
+      <span class="stat-value">{{ wallet.spent_usd|usd }}</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Received from sells</span>
+      <span class="stat-value">{{ wallet.received_usd|usd }}</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Holdings <span class="count">{{ holdings|length }}</span></h2>
+      <label class="switch">
+        <input type="checkbox" id="hide-small" checked>
+        <span class="switch-track"></span> Hide balances under $1
+      </label>
+    </div>
+    {% if holdings %}
+    <div class="table-wrap">
+      <table class="table" id="holdings-table">
+        <thead>
+          <tr>
+            <th data-sort="text">Token</th>
+            <th class="num" data-sort="num">Balance</th>
+            <th class="num" data-sort="num">Price</th>
+            <th class="num" data-sort="num" aria-sort="descending">Value</th>
+            <th class="num" data-sort="num" title="Average USD price paid across tracked buys">Avg. buy</th>
+            <th class="num" data-sort="num">Realized</th>
+            <th class="num" data-sort="num">Unrealized</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for h in holdings %}
+          <tr data-value="{{ h.value_usd }}">
+            <td data-v="{{ h.token.symbol|lower }}">
+              <div class="token">
+                {% if h.token.image_url %}<img src="{{ h.token.image_url }}" alt="" loading="lazy">{% elif h.token.is_native %}<span class="token-fallback">Ξ</span>{% else %}<span class="token-fallback">{{ h.token.symbol|first|upper }}</span>{% endif %}
+                <div>
+                  <strong>{{ h.token.symbol }}</strong>
+                  <small class="muted">{{ h.token.name|truncatechars:28 }}</small>
+                </div>
+              </div>
+            </td>
+            <td class="num" data-v="{{ h.balance }}">{{ h.balance|amount }}</td>
+            <td class="num" data-v="{{ h.token.price_usd|default:0 }}">{{ h.token.price_usd|price }}</td>
+            <td class="num" data-v="{{ h.value_usd }}"><strong>{{ h.value_usd|usd }}</strong></td>
+            <td class="num" data-v="{{ h.avg_buy_price_usd|default:0 }}">{{ h.avg_buy_price_usd|price }}</td>
+            <td class="num {{ h.realized_pnl_usd|pnl_class }}" data-v="{{ h.realized_pnl_usd }}">{% if h.has_trades %}{{ h.realized_pnl_usd|usd:True }}{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td class="num {{ h.unrealized_pnl_usd|pnl_class }}" data-v="{{ h.unrealized_pnl_usd }}">{% if h.has_trades %}{{ h.unrealized_pnl_usd|usd:True }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small" id="hidden-note" hidden></p>
+    {% else %}
+      <p class="muted">No token holdings found.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Recent activity</h2>
+      <a href="{% url 'wallet-transactions' wallet.address %}" class="link">All transactions →</a>
+    </div>
+    {% if recent_transactions %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Date</th><th>Type</th><th>Movement</th><th class="num">Trade value</th><th class="num">Tx</th></tr></thead>
+        <tbody>
+          {% for tx in recent_transactions %}{% include "wallet/_tx_row.html" %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="muted">No transactions yet.</p>
+    {% endif %}
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.WALLET = {
+    statusUrl: "{% url 'wallet-status' wallet.address %}",
+    status: "{{ wallet.status|escapejs }}",
+    lastRefreshed: "{{ wallet.last_refreshed.isoformat|default:''|escapejs }}",
+  };
+</script>
+<script src="{% static 'walletTracker/js/wallet.js' %}" defer></script>
+{% endblock %}

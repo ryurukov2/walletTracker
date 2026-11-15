@@ -1,0 +1,13 @@
+{% load wallet_format %}
+<tr class="{% if tx.is_error %}is-error{% endif %}">
+  <td class="nowrap muted" title="{{ tx.timestamp|date:'Y-m-d H:i:s' }} UTC">{{ tx.timestamp|date:"M j, Y" }}<br><small>{{ tx.timestamp|date:"H:i" }}</small></td>
+  <td><span class="badge badge--{{ tx.kind }}">{% if tx.is_error %}Failed{% else %}{{ tx.get_kind_display }}{% endif %}</span></td>
+  <td class="movements">
+    {% if tx.sent_token %}<div class="loss">−{{ tx.sent_amount|amount }} {{ tx.sent_token.symbol }}</div>{% endif %}
+    {% if tx.received_token %}<div class="gain">+{{ tx.received_amount|amount }} {{ tx.received_token.symbol }}</div>{% endif %}
+  </td>
+  <td class="num">
+    {% if tx.trade %}{{ tx.trade.value_usd|usd }}<br><small class="muted">@ {{ tx.trade.price_usd|price }}</small>{% else %}<span class="muted">—</span>{% endif %}
+  </td>
+  <td class="num"><a class="mono" href="https://etherscan.io/tx/{{ tx.hash }}" target="_blank" rel="noopener">{{ tx.hash|short_address:8 }} ↗</a></td>
+</tr>

@@ -1,0 +1,40 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Wallet Tracker{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{% static 'walletTracker/images/favicon.png' %}">
+  <link rel="stylesheet" href="{% static 'walletTracker/css/main.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <a href="{% url 'index' %}" class="brand">
+      <img src="{% static 'walletTracker/images/favicon.png' %}" alt="" width="28" height="28">
+      <span>Wallet Tracker</span>
+    </a>
+    {% block header_search %}
+    <form class="search search--compact" method="post" action="{% url 'search' %}">
+      {% csrf_token %}
+      <input type="text" name="address" placeholder="Search an Ethereum address (0x…)" aria-label="Wallet address" required spellcheck="false" autocomplete="off">
+      <button type="submit">Track</button>
+    </form>
+    {% endblock %}
+  </header>
+
+  <main class="container">
+    {% for message in messages %}
+      <div class="alert alert--{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    Data from <a href="https://etherscan.io" target="_blank" rel="noopener">Etherscan</a>,
+    <a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a> and
+    <a href="https://www.binance.com" target="_blank" rel="noopener">Binance</a>.
+    Not financial advice.
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,48 @@
+{% extends "wallet/base.html" %}
+{% load wallet_format %}
+{% block title %}Transactions · {{ wallet.address|short_address }} · Wallet Tracker{% endblock %}
+{% block content %}
+<section class="wallet-head">
+  <div>
+    <p class="eyebrow"><a href="{% url 'wallet-detail' wallet.address %}" class="link">← Back to overview</a></p>
+    <h1 class="mono address">{{ wallet.address }}</h1>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Transactions <span class="count">{{ paginator.count }}</span></h2>
+    <nav class="tabs">
+      <a href="?" class="{% if not kind %}active{% endif %}">All</a>
+      {% for value, label in kinds %}
+        <a href="?kind={{ value }}" class="{% if kind == value %}active{% endif %}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  {% if transactions %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Type</th><th>Movement</th><th class="num">Trade value</th><th class="num">Tx</th></tr></thead>
+      <tbody>
+        {% for tx in transactions %}{% include "wallet/_tx_row.html" %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if is_paginated %}
+  <nav class="pagination">
+    {% if page_obj.has_previous %}
+      <a href="?page=1{% if kind %}&kind={{ kind }}{% endif %}">« First</a>
+      <a href="?page={{ page_obj.previous_page_number }}{% if kind %}&kind={{ kind }}{% endif %}">‹ Prev</a>
+    {% endif %}
+    <span class="muted">Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a href="?page={{ page_obj.next_page_number }}{% if kind %}&kind={{ kind }}{% endif %}">Next ›</a>
+      <a href="?page={{ paginator.num_pages }}{% if kind %}&kind={{ kind }}{% endif %}">Last »</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+    <p class="muted">No transactions match this filter.</p>
+  {% endif %}
+</section>
+{% endblock %}
