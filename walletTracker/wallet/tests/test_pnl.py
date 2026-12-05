@@ -85,3 +85,94 @@ class PositionTests(SimpleTestCase):
         t = trade(True, 1, 1)
         t.value_usd = None
         self.assertEqual(build_positions([t]), {})
+
+
+WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+
+
+class TradeEdgeTests(SimpleTestCase):
+    def test_failed_tx_is_not_a_trade(self):
+        t = tx(sent={ETH: D(1)}, received={TOKEN: D(1)})
+        t.is_error = True
+        self.assertIsNone(detect_trade(t))
+
+    def test_eth_weth_wrap_is_not_a_trade(self):
+        self.assertIsNone(detect_trade(tx(sent={ETH: D(1)}, received={WETH: D(1)})))
+
+    def test_stable_to_stable_is_not_a_trade(self):
+        usdt = "0xdac17f958d2ee523a2206206994597c13d831ec7"
+        self.assertIsNone(detect_trade(tx(sent={USDC: D(1)}, received={usdt: D(1)})))
+
+    def test_sell_for_weth_uses_eth_price(self):
+        t = detect_trade(tx(sent={TOKEN: D(10)}, received={WETH: D(2)}, ts=100))
+        self.assertFalse(t.is_buy)
+        price_trades([t], PriceHistory({100: D(1500)}))
+        self.assertEqual(t.value_usd, D(3000))
+
+    def test_eth_trade_without_prices_stays_unpriced(self):
+        t = Trade("0x1", 1, TOKEN, D(1), True, ETH, D(1))
+        price_trades([t], PriceHistory({}))
+        self.assertIsNone(t.value_usd)
+        self.assertIsNone(t.price_usd)
+
+
+class PriceHistoryEdgeTests(SimpleTestCase):
+    def test_exact_candle_boundaries(self):
+        history = PriceHistory({100: D(1), 200: D(2)})
+        self.assertEqual(history.at(100), D(1))
+        self.assertEqual(history.at(200), D(2))
+        self.assertEqual(history.at(201), D(2))
+
+    def test_midpoint_picks_earlier_candle(self):
+        self.assertEqual(PriceHistory({100: D(1), 200: D(2)}).at(150), D(1))
+
+    def test_single_point_and_truthiness(self):
+        history = PriceHistory({50: D(7)})
+        self.assertTrue(history)
+        self.assertFalse(PriceHistory({}))
+        self.assertEqual(history.at(0), D(7))
+        self.assertEqual(history.at(10**9), D(7))
+
+
+class PositionEdgeTests(SimpleTestCase):
+    def test_multiple_partial_sells_keep_average_cost(self):
+        p = build_positions([
+            trade(True, 100, 200, ts=1),   # avg $2
+            trade(False, 30, 90, ts=2),    # +30
+            trade(False, 30, 30, ts=3),    # -30
+            trade(False, 40, 160, ts=4),   # +80
+        ])[TOKEN]
+        self.assertEqual(p.realized_pnl, D(80))
+        self.assertEqual((p.held, p.cost_basis), (0, 0))
+        self.assertEqual(p.unrealized_pnl(balance=D(0), price_usd=D(10)), 0)
+
+    def test_sell_without_any_buy_is_all_profit(self):
+        p = build_positions([trade(False, 5, 50)])[TOKEN]
+        self.assertEqual(p.realized_pnl, D(50))
+        self.assertIsNone(p.avg_buy_price)
+
+    def test_rebuy_after_full_exit_starts_fresh_basis(self):
+        p = build_positions([
+            trade(True, 10, 10, ts=1), trade(False, 10, 20, ts=2), trade(True, 10, 50, ts=3),
+        ])[TOKEN]
+        self.assertEqual(p.realized_pnl, D(10))
+        self.assertEqual(p.cost_basis, D(50))
+        self.assertEqual(p.unrealized_pnl(balance=D(10), price_usd=D(6)), D(10))
+
+    def test_oversell_then_buy_has_full_basis(self):
+        p = build_positions([
+            trade(True, 10, 10, ts=1), trade(False, 30, 60, ts=2), trade(True, 5, 20, ts=3),
+        ])[TOKEN]
+        self.assertEqual((p.held, p.cost_basis), (D(5), D(20)))
+
+    def test_unrealized_ignores_extra_balance_and_negative_balance(self):
+        p = build_positions([trade(True, 10, 10)])[TOKEN]
+        self.assertEqual(p.unrealized_pnl(balance=D(1000), price_usd=D(2)), D(10))
+        self.assertEqual(p.unrealized_pnl(balance=D(-5), price_usd=D(2)), D(0))
+        self.assertEqual(p.unrealized_pnl(balance=D(10), price_usd=None), D(0))
+
+    def test_positions_are_per_token(self):
+        other = Trade("0x9", 9, ETH, D(1), False, USDC, D(3000), value_usd=D(3000))
+        positions = build_positions([trade(True, 1, 1), other])
+        self.assertEqual(set(positions), {TOKEN, ETH})
+        self.assertEqual(positions[ETH].realized_pnl, D(3000))
