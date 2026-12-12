@@ -47,10 +47,23 @@ def search(request):
     return redirect("wallet-detail", address=address)
 
 
+def friendly_error(message: str) -> str:
+    """Turn a raw provider error into something a visitor can act on."""
+    text = (message or "").lower()
+    if "rate limit" in text or "429" in text:
+        return "The data providers are rate limiting us right now. Please wait a minute and try again."
+    if "api_key" in text or "api key" in text:
+        return "The blockchain data service is not available at the moment. Please try again later."
+    if "request failed" in text or "http 5" in text or "empty response" in text:
+        return "A data provider could not be reached. Please try again in a moment."
+    return message or "An unexpected error occurred."
+
+
 def wallet_detail(request, address):
     normalized = normalize_address(address)
     if not normalized:
-        raise Http404("Invalid address")
+        context = {"examples": EXAMPLE_WALLETS, "invalid_address": address}
+        return render(request, "wallet/index.html", context, status=400)
     if normalized != address:
         return redirect("wallet-detail", address=normalized)
 
@@ -58,13 +71,18 @@ def wallet_detail(request, address):
     if wallet.status != Wallet.Status.ERROR and jobs.needs_refresh(wallet):
         jobs.start_refresh(wallet)
 
-    context = {"wallet": wallet, "is_refreshing": jobs.is_refreshing(wallet.address)}
+    context = {
+        "wallet": wallet,
+        "is_refreshing": jobs.is_refreshing(wallet.address),
+        "error_text": friendly_error(wallet.error_message),
+    }
     if wallet.status == Wallet.Status.READY:
         context.update(
             holdings=wallet.holdings.select_related("token"),
             recent_transactions=wallet.transactions.filter(NOT_SPAM)
             .exclude(kind=Transaction.Kind.OTHER)
             .select_related("sent_token", "received_token", "trade")[:15],
+            is_empty=not wallet.transactions.exists() and not wallet.holdings.exists(),
         )
     return render(request, "wallet/detail.html", context)
 

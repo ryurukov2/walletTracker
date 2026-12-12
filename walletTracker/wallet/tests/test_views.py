@@ -73,6 +73,43 @@ class WalletViewTests(TestCase):
 
 
 @mock.patch("walletTracker.wallet.views.jobs.start_refresh")
+class WalletStateTests(TestCase):
+    def test_invalid_address_shows_message_not_404(self, start_refresh):
+        resp = self.client.get(reverse("wallet-detail", args=["0x123<script>"]))
+        self.assertEqual(resp.status_code, 400)
+        self.assertContains(resp, "look like an Ethereum address", status_code=400)
+        self.assertNotContains(resp, "<script>", status_code=400)
+        self.assertFalse(Wallet.objects.exists())
+        start_refresh.assert_not_called()
+
+    def test_wallet_without_transactions(self, start_refresh):
+        Wallet.objects.create(address=ADDRESS, status=Wallet.Status.READY, last_refreshed=timezone.now())
+        resp = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
+        self.assertContains(resp, "No transactions found")
+        self.assertNotContains(resp, "Download CSV")
+
+    def test_rate_limit_error_is_friendly(self, start_refresh):
+        Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR,
+                              error_message="Etherscan txlist: rate limited")
+        resp = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "rate limiting us right now")
+        self.assertContains(resp, "Try again")
+        start_refresh.assert_not_called()
+
+    def test_provider_failure_is_friendly(self, start_refresh):
+        Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR,
+                              error_message="api.etherscan.io request failed: timeout")
+        resp = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
+        self.assertContains(resp, "could not be reached")
+
+    def test_pending_wallet_shows_loading(self, start_refresh):
+        Wallet.objects.create(address=ADDRESS)
+        resp = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
+        self.assertContains(resp, "spinner--large")
+
+
+@mock.patch("walletTracker.wallet.views.jobs.start_refresh")
 class WalletCsvTests(TestCase):
     def test_csv_export_escapes_formulas(self, start_refresh):
         wallet = Wallet.objects.create(address=ADDRESS, status=Wallet.Status.READY, last_refreshed=timezone.now())

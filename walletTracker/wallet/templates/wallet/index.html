@@ -4,6 +4,9 @@
 <section class="hero">
   <h1>Track any Ethereum wallet's<br><span class="accent">profit &amp; loss</span></h1>
   <p class="muted">Paste an address to see its token holdings, trade history and cost-basis P/L, all computed from on-chain data.</p>
+  {% if invalid_address %}
+  <div class="alert alert--error">"{{ invalid_address|truncatechars:60 }}" doesn't look like an Ethereum address (0x followed by 40 hex characters).</div>
+  {% endif %}
   <form class="search search--hero" method="post" action="{% url 'search' %}">
     {% csrf_token %}
     <input type="text" name="address" placeholder="0x…" aria-label="Wallet address" required autofocus spellcheck="false" autocomplete="off">

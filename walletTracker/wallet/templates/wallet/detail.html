@@ -27,8 +27,14 @@
 {% elif wallet.status == "error" %}
   <section class="card empty-state">
     <h2>Couldn't analyse this wallet</h2>
-    <p class="muted">{{ wallet.error_message|default:"An unexpected error occurred." }}</p>
+    <p class="muted">{{ error_text }}</p>
     <form method="post" action="{% url 'wallet-refresh' wallet.address %}">{% csrf_token %}<button type="submit">Try again</button></form>
+  </section>
+
+{% elif is_empty %}
+  <section class="card empty-state">
+    <h2>No transactions found</h2>
+    <p class="muted">This address has no Ethereum mainnet activity yet, so there are no holdings or P/L to show.</p>
   </section>
 
 {% else %}
