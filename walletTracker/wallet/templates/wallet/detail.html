@@ -67,6 +67,7 @@
   <section class="card">
     <div class="card-head">
       <h2>Holdings <span class="count">{{ holdings|length }}</span></h2>
+      {% if holdings %}<a href="{% url 'wallet-csv' wallet.address %}" class="link" download>Download CSV</a>{% endif %}
       <label class="switch">
         <input type="checkbox" id="hide-small" checked>
         <span class="switch-track"></span> Hide balances under $1

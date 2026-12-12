@@ -1,3 +1,5 @@
+import csv
+import io
 from decimal import Decimal
 from unittest import mock
 
@@ -68,6 +70,35 @@ class WalletViewTests(TestCase):
         self.client.post(reverse("wallet-refresh", args=[ADDRESS]))
         self.assertEqual(Wallet.objects.get().status, Wallet.Status.PENDING)
         start_refresh.assert_called_once()
+
+
+@mock.patch("walletTracker.wallet.views.jobs.start_refresh")
+class WalletCsvTests(TestCase):
+    def test_csv_export_escapes_formulas(self, start_refresh):
+        wallet = Wallet.objects.create(address=ADDRESS, status=Wallet.Status.READY, last_refreshed=timezone.now())
+        evil = Token.objects.create(contract="0x" + "1" * 40, name='=HYPERLINK("http://x","a,b")',
+                                    symbol="@SUM", decimals=18, price_usd=Decimal("2"))
+        Holding.objects.create(wallet=wallet, token=evil, balance=Decimal("3"), value_usd=Decimal("6"),
+                               bought_amount=3, avg_buy_price_usd=Decimal("1"),
+                               realized_pnl_usd=Decimal("-1"), unrealized_pnl_usd=Decimal("3"))
+
+        resp = self.client.get(reverse("wallet-csv", args=[ADDRESS]))
+        self.assertEqual(resp["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("attachment", resp["Content-Disposition"])
+        rows = list(csv.reader(io.StringIO(resp.content.decode())))
+        self.assertEqual(rows[0][:3], ["token", "symbol", "balance"])
+        self.assertEqual(rows[1][0], '\'=HYPERLINK("http://x","a,b")')
+        self.assertEqual(rows[1][1], "'@SUM")
+        self.assertEqual(rows[1][6], "-1.00")  # numbers are left alone
+
+        page = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
+        self.assertContains(page, reverse("wallet-csv", args=[ADDRESS]))
+
+    def test_csv_requires_ready_wallet_and_valid_address(self, start_refresh):
+        Wallet.objects.create(address=ADDRESS)
+        resp = self.client.get(reverse("wallet-csv", args=[ADDRESS]))
+        self.assertRedirects(resp, reverse("wallet-detail", args=[ADDRESS]), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("wallet-csv", args=["0xnope"])).status_code, 404)
 
 
 class FormattingTests(TestCase):

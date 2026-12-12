@@ -1,7 +1,8 @@
+import csv
 import re
 
 from django.contrib import messages
-from django.http import Http404, JsonResponse, QueryDict
+from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
@@ -88,6 +89,39 @@ def wallet_refresh(request, address):
         wallet.save(update_fields=["status", "error_message"])
     jobs.start_refresh(wallet)
     return redirect("wallet-detail", address=wallet.address)
+
+
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+CSV_COLUMNS = ["token", "symbol", "balance", "avg_cost_usd", "current_price_usd", "value_usd",
+               "realized_pnl_usd", "unrealized_pnl_usd"]
+
+
+def csv_safe(value) -> str:
+    """Neutralise spreadsheet formulas in untrusted text (token names come from the chain)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text.startswith(FORMULA_PREFIXES) else text
+
+
+def wallet_csv(request, address):
+    wallet = _wallet_or_404(address)
+    if wallet.status != Wallet.Status.READY:
+        return redirect("wallet-detail", address=wallet.address)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="wallet-{wallet.address}.csv"'
+    writer = csv.writer(response)
+    writer.writerow(CSV_COLUMNS)
+    for h in wallet.holdings.select_related("token"):
+        writer.writerow([
+            csv_safe(h.token.name),
+            csv_safe(h.token.symbol),
+            h.balance,
+            "" if h.avg_buy_price_usd is None else h.avg_buy_price_usd,
+            "" if h.token.price_usd is None else h.token.price_usd,
+            h.value_usd,
+            h.realized_pnl_usd,
+            h.unrealized_pnl_usd,
+        ])
+    return response
 
 
 class TransactionListView(ListView):

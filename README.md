@@ -9,6 +9,7 @@ Paste an address and the app pulls the wallet's full history, detects swaps, pri
 - **Holdings**: balances, live prices, logos and USD value for every token, sortable, with a "hide dust" filter.
 - **Trade detection**: one-for-one swaps against ETH, WETH, USDC, USDT or DAI are recognised and priced in USD.
 - **Average-cost P/L**: realized P/L on sells, unrealized P/L on what's still held, plus totals per wallet.
+- **CSV export**: download holdings with average cost, price, value and realized/unrealized P/L (text cells are guarded against spreadsheet formula injection).
 - **Spam filtering**: airdropped phishing tokens (unlisted on any DEX, or with URLs in their name) are excluded from balances, P/L and activity.
 - **Background refresh**: the first visit computes in the background while the page polls a status endpoint. Later visits render cached data instantly and refresh it if stale.
 - **API response cache**: successful Etherscan, GeckoTerminal and Binance responses are cached for a few minutes (`API_CACHE_SECONDS`, default 300, `0` disables) using Django's cache (in-process by default; set `CACHE_BACKEND`/`CACHE_LOCATION` for a shared one). Errors are never cached.
