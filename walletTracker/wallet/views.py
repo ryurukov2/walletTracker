@@ -105,7 +105,7 @@ def wallet_refresh(request, address):
     if wallet.status == Wallet.Status.ERROR:
         wallet.status, wallet.error_message = Wallet.Status.PENDING, ""
         wallet.save(update_fields=["status", "error_message"])
-    jobs.start_refresh(wallet)
+    jobs.start_refresh(wallet, force=True)
     return redirect("wallet-detail", address=wallet.address)
 
 

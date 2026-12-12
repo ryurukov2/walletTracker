@@ -118,6 +118,33 @@ class ResponseCacheTests(SimpleTestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(calls), 2)  # same address (any case) hits the cache
 
+    def test_forced_refresh_bypasses_cache_but_stores_result(self):
+        calls = []
+
+        async def fake_get_json(session, url, params=None, limiter=None):
+            calls.append(params)
+            return {"status": "1", "message": "OK", "result": [{"hash": f"0x{len(calls)}"}]}
+
+        with mock.patch.object(clients, "get_json", side_effect=fake_get_json):
+            run(EtherscanClient(session=None, api_key="key")._page("txlist", "0xabc", 0))
+            forced = run(EtherscanClient(session=None, api_key="key", bypass_cache=True)._page("txlist", "0xabc", 0))
+            later = run(EtherscanClient(session=None, api_key="key")._page("txlist", "0xabc", 0))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(forced, later)  # fresh result was written back
+
+    def test_latest_balance_is_never_cached(self):
+        calls = []
+
+        async def fake_get_json(session, url, params=None, limiter=None):
+            calls.append(params)
+            return {"status": "1", "message": "OK", "result": "10"}
+
+        client = EtherscanClient(session=None, api_key="key")
+        with mock.patch.object(clients, "get_json", side_effect=fake_get_json):
+            run(client.eth_balance("0xabc"))
+            run(client.eth_balance("0xabc"))
+        self.assertEqual(len(calls), 2)
+
     def test_etherscan_errors_are_not_cached(self):
         responses = [{"status": "0", "message": "NOTOK", "result": "Invalid API Key"},
                      {"status": "1", "message": "OK", "result": "10"}]

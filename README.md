@@ -13,7 +13,7 @@ Paste an address and the app pulls the wallet's full history, detects swaps, pri
 - **Spam filtering**: airdropped phishing tokens (unlisted on any DEX, or with URLs in their name) are excluded from balances, P/L and activity.
 - **Background refresh**: the first visit computes in the background while the page polls a status endpoint. Later visits render cached data instantly and refresh it if stale.
 - **Clear page states**: a loading indicator while the first analysis runs, friendly messages for invalid addresses, empty wallets and provider failures or rate limits (with a retry button).
-- **API response cache**: successful Etherscan, GeckoTerminal and Binance responses are cached for a few minutes (`API_CACHE_SECONDS`, default 300, `0` disables) using Django's cache (in-process by default; set `CACHE_BACKEND`/`CACHE_LOCATION` for a shared one). Errors are never cached.
+- **API response cache**: successful Etherscan, GeckoTerminal and Binance responses are cached for a few minutes (`API_CACHE_SECONDS`, default 300, `0` disables) using Django's cache (in-process by default; set `CACHE_BACKEND`/`CACHE_LOCATION` for a shared one). Errors and the current ETH balance are never cached, and the Refresh / Try again buttons always fetch fresh data.
 
 ## How it works
 

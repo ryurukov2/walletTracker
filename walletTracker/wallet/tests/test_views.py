@@ -69,7 +69,7 @@ class WalletViewTests(TestCase):
         Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR, error_message="boom")
         self.client.post(reverse("wallet-refresh", args=[ADDRESS]))
         self.assertEqual(Wallet.objects.get().status, Wallet.Status.PENDING)
-        start_refresh.assert_called_once()
+        start_refresh.assert_called_once_with(mock.ANY, force=True)
 
 
 @mock.patch("walletTracker.wallet.views.jobs.start_refresh")

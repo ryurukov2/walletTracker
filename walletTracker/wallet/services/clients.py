@@ -112,7 +112,7 @@ class EtherscanClient:
     PAGE_SIZE = 1000  # free-tier maximum
     MAX_PAGES = 10  # per list; keeps very active wallets (exchanges, bots) bounded
 
-    def __init__(self, session: aiohttp.ClientSession, api_key: str, chain_id: int = 1):
+    def __init__(self, session: aiohttp.ClientSession, api_key: str, chain_id: int = 1, bypass_cache: bool = False):
         if not api_key:
             raise ApiError("ETHERSCAN_API_KEY is not configured")
         self.session = session
@@ -120,6 +120,8 @@ class EtherscanClient:
         self.chain_id = chain_id
         self._limiter = RateLimiter(calls_per_second=4)  # free tier: 5/s
         self.truncated = False
+        # User-forced refreshes skip cached reads but still store the fresh results.
+        self.bypass_cache = bypass_cache
 
     async def _call(self, action: str, address: str, **extra):
         params = {
@@ -132,11 +134,14 @@ class EtherscanClient:
         }
         public = {k: v for k, v in params.items() if k != "apikey"}
         key = cache_key("etherscan", {**public, "address": str(address).lower()})
-        cached = await cache_get(key)
-        if cached is not None:
-            return cached
+        live = extra.get("tag") == "latest"  # current balance: never cached
+        if not live and not self.bypass_cache:
+            cached = await cache_get(key)
+            if cached is not None:
+                return cached
         result = await self._fetch(action, params)
-        await cache_set(key, result)
+        if not live:
+            await cache_set(key, result)
         return result
 
     async def _fetch(self, action: str, params: dict):

@@ -36,21 +36,21 @@ def needs_refresh(wallet: Wallet) -> bool:
     return timezone.now() - wallet.last_refreshed > max_age
 
 
-def start_refresh(wallet: Wallet) -> bool:
+def start_refresh(wallet: Wallet, force: bool = False) -> bool:
     """Start a background refresh unless one is already running. Returns True if started."""
     with _lock:
         if wallet.address in _running:
             return False
         _running.add(wallet.address)
-    threading.Thread(target=_worker, args=(wallet.pk, wallet.address), daemon=True).start()
+    threading.Thread(target=_worker, args=(wallet.pk, wallet.address, force), daemon=True).start()
     return True
 
 
-def _worker(wallet_id: int, address: str) -> None:
+def _worker(wallet_id: int, address: str, force: bool = False) -> None:
     close_old_connections()
     try:
         wallet = Wallet.objects.get(pk=wallet_id)
-        refresh_wallet(wallet)
+        refresh_wallet(wallet, force=force)
         logger.info("Refreshed wallet %s", address)
     except Exception as exc:
         logger.exception("Refreshing wallet %s failed", address)

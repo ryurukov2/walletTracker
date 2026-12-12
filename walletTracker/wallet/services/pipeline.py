@@ -65,9 +65,11 @@ class WalletSnapshot:
     truncated: bool = False
 
 
-async def fetch_snapshot(address: str, known_spam: frozenset[str] = frozenset()) -> WalletSnapshot:
+async def fetch_snapshot(
+    address: str, known_spam: frozenset[str] = frozenset(), bypass_cache: bool = False
+) -> WalletSnapshot:
     async with aiohttp.ClientSession(timeout=REQUEST_TIMEOUT) as session:
-        etherscan = EtherscanClient(session, settings.ETHERSCAN_API_KEY)
+        etherscan = EtherscanClient(session, settings.ETHERSCAN_API_KEY, bypass_cache=bypass_cache)
         (normal, internal, token_txs), eth_balance = await asyncio.gather(
             etherscan.full_history(address), etherscan.eth_balance(address)
         )
@@ -249,8 +251,8 @@ def save_report(wallet: Wallet, report: WalletReport) -> None:
     wallet.save()
 
 
-def refresh_wallet(wallet: Wallet) -> None:
+def refresh_wallet(wallet: Wallet, force: bool = False) -> None:
     """Synchronous entry point: fetch, analyse and store one wallet."""
     known_spam = frozenset(Token.objects.filter(is_suspicious=True).values_list("contract", flat=True))
-    snapshot = asyncio.run(fetch_snapshot(wallet.address, known_spam))
+    snapshot = asyncio.run(fetch_snapshot(wallet.address, known_spam, bypass_cache=force))
     save_report(wallet, build_report(snapshot))
