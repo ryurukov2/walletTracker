@@ -29,6 +29,15 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 ETHERSCAN_API_KEY = os.environ.get("ETHERSCAN_API_KEY", "").strip()
 # Cached wallet data older than this is refreshed in the background on view.
 WALLET_REFRESH_INTERVAL_SECONDS = int(os.environ.get("WALLET_REFRESH_INTERVAL_SECONDS", 600))
+# Successful API responses (Etherscan lists, prices) are cached this long; 0 disables.
+API_CACHE_SECONDS = int(os.environ.get("API_CACHE_SECONDS", 300))
+# In-process cache by default; set CACHE_BACKEND/CACHE_LOCATION to use a shared cache.
+CACHES = {
+    "default": {
+        "BACKEND": os.environ.get("CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"),
+        "LOCATION": os.environ.get("CACHE_LOCATION", "wallet-tracker"),
+    }
+}
 
 INSTALLED_APPS = [
     "django.contrib.admin",

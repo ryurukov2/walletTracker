@@ -8,6 +8,8 @@ free-tier limits instead of relying on retries.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import math
 import time
@@ -15,6 +17,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 import aiohttp
+from django.conf import settings
+from django.core.cache import cache
 from yarl import URL
 
 logger = logging.getLogger(__name__)
@@ -76,6 +80,24 @@ async def get_json(
             await asyncio.sleep(delay)
 
 
+def cache_key(prefix: str, params: dict) -> str:
+    """Stable cache key from request params (hashed so it is always a valid key)."""
+    raw = json.dumps(params, sort_keys=True, default=str)
+    return f"api:{prefix}:{hashlib.sha256(raw.encode()).hexdigest()}"
+
+
+async def cache_get(key: str):
+    if settings.API_CACHE_SECONDS <= 0:
+        return None
+    return await cache.aget(key)
+
+
+async def cache_set(key: str, value) -> None:
+    """Only ever called with successful responses; errors are never cached."""
+    if settings.API_CACHE_SECONDS > 0 and value is not None:
+        await cache.aset(key, value, settings.API_CACHE_SECONDS)
+
+
 def to_decimal(value) -> Decimal | None:
     try:
         return Decimal(str(value)) if value not in (None, "") else None
@@ -108,6 +130,16 @@ class EtherscanClient:
             "apikey": self.api_key,
             **extra,
         }
+        public = {k: v for k, v in params.items() if k != "apikey"}
+        key = cache_key("etherscan", {**public, "address": str(address).lower()})
+        cached = await cache_get(key)
+        if cached is not None:
+            return cached
+        result = await self._fetch(action, params)
+        await cache_set(key, result)
+        return result
+
+    async def _fetch(self, action: str, params: dict):
         for attempt in range(3):
             data = await get_json(self.session, self.URL, params, self._limiter)
             if not data:
@@ -186,12 +218,17 @@ class GeckoTerminalClient:
         self._limiter = RateLimiter(calls_per_second=0.4)  # public tier is ~30/min, shared per IP
 
     async def _batch(self, contracts: list[str], lookup: MarketLookup) -> None:
-        try:
-            data = await get_json(self.session, self.URL + ",".join(contracts), limiter=self._limiter)
-        except ApiError as exc:
-            logger.warning("GeckoTerminal batch failed: %s", exc)
-            lookup.failed.update(contracts)
-            return
+        key = cache_key("gecko", {"contracts": sorted(c.lower() for c in contracts)})
+        data = await cache_get(key)
+        if data is None:
+            try:
+                data = await get_json(self.session, self.URL + ",".join(contracts), limiter=self._limiter)
+            except ApiError as exc:
+                logger.warning("GeckoTerminal batch failed: %s", exc)
+                lookup.failed.update(contracts)
+                return
+            if isinstance(data, dict) and "data" in data:
+                await cache_set(key, data)
         for item in (data or {}).get("data", []):
             attrs = item["attributes"]
             image = attrs.get("image_url") or ""
@@ -226,6 +263,10 @@ class BinanceClient:
 
     async def _candles(self, interval: str, start_ts: int) -> list[list]:
         params = {"symbol": "ETHUSDT", "interval": interval, "startTime": start_ts * 1000, "limit": self.MAX_POINTS}
+        key = cache_key("binance", params)
+        cached = await cache_get(key)
+        if cached is not None:
+            return cached
         while True:
             url = self.URLS[0]
             try:
@@ -239,6 +280,7 @@ class BinanceClient:
                     self.URLS = self.URLS[1:]
         if not isinstance(data, list):
             raise ApiError(f"Binance klines: unexpected response {str(data)[:200]}")
+        await cache_set(key, data)
         return data
 
     async def eth_usd_history(self, start_ts: int, end_ts: int) -> dict[int, Decimal]:

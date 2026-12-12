@@ -1,6 +1,8 @@
 import asyncio
+from decimal import Decimal
 from unittest import mock
 
+from django.core.cache import cache
 from django.test import SimpleTestCase
 
 from ..services import clients
@@ -54,6 +56,9 @@ class EtherscanPaginationTests(SimpleTestCase):
 
 
 class MarketDataTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
     def test_failed_batches_are_reported_not_dropped(self):
         token = "0x" + "a" * 40
 
@@ -75,6 +80,9 @@ class MarketDataTests(SimpleTestCase):
 
 
 class BinanceFallbackTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
     def test_falls_back_to_mirror_when_geo_blocked(self):
         urls = []
 
@@ -89,3 +97,68 @@ class BinanceFallbackTests(SimpleTestCase):
 
         self.assertIn("binance.vision", urls[-1])
         self.assertEqual(prices, {3600 + 1800: 150})
+
+
+class ResponseCacheTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_etherscan_success_is_cached_per_address(self):
+        calls = []
+
+        async def fake_get_json(session, url, params=None, limiter=None):
+            calls.append(params)
+            return {"status": "1", "message": "OK", "result": [{"hash": "0x1"}]}
+
+        client = EtherscanClient(session=None, api_key="key")
+        with mock.patch.object(clients, "get_json", side_effect=fake_get_json):
+            first = run(client._page("txlist", "0xABC", 0))
+            second = run(client._page("txlist", "0xabc", 0))
+            run(client._page("txlist", "0xdef", 0))
+        self.assertEqual(first, second)
+        self.assertEqual(len(calls), 2)  # same address (any case) hits the cache
+
+    def test_etherscan_errors_are_not_cached(self):
+        responses = [{"status": "0", "message": "NOTOK", "result": "Invalid API Key"},
+                     {"status": "1", "message": "OK", "result": "10"}]
+
+        async def fake_get_json(session, url, params=None, limiter=None):
+            return responses.pop(0)
+
+        client = EtherscanClient(session=None, api_key="key")
+        with mock.patch.object(clients, "get_json", side_effect=fake_get_json):
+            with self.assertRaises(ApiError):
+                run(client.eth_balance("0xabc"))
+            self.assertEqual(run(client.eth_balance("0xabc")), Decimal("1E-17"))
+        self.assertEqual(responses, [])
+
+    def test_price_lookup_cached_and_failures_retried(self):
+        token = "0x" + "a" * 40
+        calls = []
+
+        async def fake_get_json(session, url, params=None, limiter=None):
+            calls.append(url)
+            if len(calls) == 1:
+                raise ApiError("HTTP 429")
+            return {"data": [{"attributes": {"address": token, "price_usd": "2", "image_url": ""}}]}
+
+        client = GeckoTerminalClient(session=None)
+        client._limiter = None
+        with mock.patch.object(clients, "get_json", side_effect=fake_get_json):
+            self.assertEqual(run(client.market_data([token])).failed, {token})
+            run(client.market_data([token]))
+            lookup = run(client.market_data([token]))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(str(lookup.found[token].price_usd), "2")
+
+    def test_binance_candles_cached(self):
+        calls = []
+
+        async def fake_get_json(session, url, params=None, limiter=None):
+            calls.append(url)
+            return [[3_600_000, "100", "0", "0", "200"]]
+
+        with mock.patch.object(clients, "get_json", side_effect=fake_get_json):
+            run(BinanceClient(session=None).eth_usd_history(3600, 3600))
+            run(BinanceClient(session=None).eth_usd_history(3600, 3600))
+        self.assertEqual(len(calls), 1)
