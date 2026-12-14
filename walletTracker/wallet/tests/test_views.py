@@ -138,6 +138,13 @@ class WalletCsvTests(TestCase):
         page = self.client.get(reverse("wallet-detail", args=[ADDRESS]))
         self.assertContains(page, reverse("wallet-csv", args=[ADDRESS]))
 
+    def test_csv_guard_handles_whitespace_and_fullwidth(self, start_refresh):
+        from ..views import csv_safe
+        for evil in ["  =1+1", "\n=cmd", "\uff1dSUM(A1)", "\uff0b1", "\uff0d1", "\uff20x", "\t=1"]:
+            self.assertTrue(csv_safe(evil).startswith("'"), evil)
+        self.assertEqual(csv_safe("Uniswap"), "Uniswap")
+        self.assertEqual(csv_safe(" USDC"), " USDC")
+
     def test_csv_requires_ready_wallet_and_valid_address(self, start_refresh):
         Wallet.objects.create(address=ADDRESS)
         resp = self.client.get(reverse("wallet-csv", args=[ADDRESS]))

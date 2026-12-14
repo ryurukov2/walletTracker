@@ -110,7 +110,7 @@ def wallet_refresh(request, address):
     return redirect("wallet-detail", address=wallet.address)
 
 
-FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\uff1d", "\uff0b", "\uff0d", "\uff20")
 CSV_COLUMNS = ["token", "symbol", "balance", "avg_cost_usd", "current_price_usd", "value_usd",
                "realized_pnl_usd", "unrealized_pnl_usd"]
 
@@ -118,7 +118,8 @@ CSV_COLUMNS = ["token", "symbol", "balance", "avg_cost_usd", "current_price_usd"
 def csv_safe(value) -> str:
     """Neutralise spreadsheet formulas in untrusted text (token names come from the chain)."""
     text = "" if value is None else str(value)
-    return "'" + text if text.startswith(FORMULA_PREFIXES) else text
+    risky = text.startswith(FORMULA_PREFIXES) or text.lstrip().startswith(FORMULA_PREFIXES)
+    return "'" + text if risky else text
 
 
 def wallet_csv(request, address):
