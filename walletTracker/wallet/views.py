@@ -13,6 +13,7 @@ from .models import Token, Transaction, Wallet
 from .services import jobs
 
 ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+RATE_LIMIT_RE = re.compile(r"\b(http|status) 429\b")
 EXAMPLE_WALLETS = [
     ("vitalik.eth", "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"),
 ]
@@ -50,7 +51,7 @@ def search(request):
 def friendly_error(message: str) -> str:
     """Turn a raw provider error into something a visitor can act on."""
     text = (message or "").lower()
-    if "rate limit" in text or "429" in text:
+    if "rate limit" in text or RATE_LIMIT_RE.search(text):
         return "The data providers are rate limiting us right now. Please wait a minute and try again."
     if "api_key" in text or "api key" in text:
         return "The blockchain data service is not available at the moment. Please try again later."

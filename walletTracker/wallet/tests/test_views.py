@@ -97,6 +97,13 @@ class WalletStateTests(TestCase):
         self.assertContains(resp, "Try again")
         start_refresh.assert_not_called()
 
+    def test_rate_limit_match_needs_http_429(self, start_refresh):
+        from ..views import friendly_error
+        self.assertIn("rate limiting", friendly_error("api.geckoterminal.com: HTTP 429"))
+        self.assertIn("rate limiting", friendly_error("Etherscan tokentx: Max rate limit reached"))
+        odd = "Etherscan txlist: block 14290 not found"
+        self.assertEqual(friendly_error(odd), odd)
+
     def test_provider_failure_is_friendly(self, start_refresh):
         Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR,
                               error_message="api.etherscan.io request failed: timeout")
