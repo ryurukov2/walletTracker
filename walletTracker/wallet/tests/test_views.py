@@ -128,7 +128,8 @@ class WalletCsvTests(TestCase):
 
         resp = self.client.get(reverse("wallet-csv", args=[ADDRESS]))
         self.assertEqual(resp["Content-Type"], "text/csv; charset=utf-8")
-        self.assertIn("attachment", resp["Content-Disposition"])
+        day = timezone.localdate(wallet.last_refreshed).isoformat()
+        self.assertEqual(resp["Content-Disposition"], f'attachment; filename="wallet-{ADDRESS}-{day}.csv"')
         rows = list(csv.reader(io.StringIO(resp.content.decode())))
         self.assertEqual(rows[0][:3], ["token", "symbol", "balance"])
         self.assertEqual(rows[1][0], '\'=HYPERLINK("http://x","a,b")')

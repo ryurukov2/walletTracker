@@ -4,6 +4,7 @@ import re
 from django.contrib import messages
 from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
@@ -126,8 +127,10 @@ def wallet_csv(request, address):
     wallet = _wallet_or_404(address)
     if wallet.status != Wallet.Status.READY:
         return redirect("wallet-detail", address=wallet.address)
+    # date the file by its data snapshot, so repeat exports don't all share one name
+    day = timezone.localdate(wallet.last_refreshed) if wallet.last_refreshed else timezone.localdate()
     response = HttpResponse(content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = f'attachment; filename="wallet-{wallet.address}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="wallet-{wallet.address}-{day.isoformat()}.csv"'
     writer = csv.writer(response)
     writer.writerow(CSV_COLUMNS)
     for h in wallet.holdings.select_related("token"):
