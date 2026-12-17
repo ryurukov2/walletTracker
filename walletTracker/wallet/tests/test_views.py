@@ -104,6 +104,15 @@ class WalletStateTests(TestCase):
         odd = "Etherscan txlist: block 14290 not found"
         self.assertEqual(friendly_error(odd), odd)
 
+    def test_friendly_error_other_cases(self, start_refresh):
+        from ..views import friendly_error
+        self.assertIn("not available", friendly_error("Etherscan: Missing/Invalid API Key"))
+        self.assertIn("not available", friendly_error("NOTOK api_key not set"))
+        self.assertIn("could not be reached", friendly_error("GeckoTerminal: HTTP 502"))
+        self.assertIn("could not be reached", friendly_error("Binance: empty response"))
+        self.assertEqual(friendly_error(""), "An unexpected error occurred.")
+        self.assertEqual(friendly_error(None), "An unexpected error occurred.")
+
     def test_provider_failure_is_friendly(self, start_refresh):
         Wallet.objects.create(address=ADDRESS, status=Wallet.Status.ERROR,
                               error_message="api.etherscan.io request failed: timeout")
