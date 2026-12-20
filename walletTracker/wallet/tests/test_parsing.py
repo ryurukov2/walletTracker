@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase
 
-from ..services.parsing import ETH, parse_history
+from ..services.parsing import ETH, parse_history, to_units
 
 ME = "0x1111111111111111111111111111111111111111"
 OTHER = "0x2222222222222222222222222222222222222222"
@@ -195,3 +195,19 @@ class ParseHistoryEdgeTests(SimpleTestCase):
         c = normal("0xc", OTHER, ME, value="1", ts=1)
         history = parse_history(ME, [a, b, c], [], [])
         self.assertEqual([t.hash for t in history.transactions], ["0xc", "0xb", "0xa"])
+
+
+class ToUnitsTests(SimpleTestCase):
+    def test_exact_scaling(self):
+        self.assertEqual(to_units("1500000000000000000", 18), Decimal("1.5"))
+        self.assertEqual(to_units(1234567, 6), Decimal("1.234567"))
+        self.assertEqual(to_units("42", 0), Decimal("42"))
+
+    def test_large_values_keep_28_digits(self):
+        # Decimal's default context keeps 28 significant digits, like the rest of the P/L maths
+        raw = "1234567890123456789012345678"
+        self.assertEqual(to_units(raw, 18), Decimal("1234567890.123456789012345678"))
+
+    def test_empty_is_zero(self):
+        self.assertEqual(to_units("", 18), Decimal(0))
+        self.assertEqual(to_units(None, 18), Decimal(0))
